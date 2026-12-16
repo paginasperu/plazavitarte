@@ -342,6 +342,7 @@ function categoriesForCurrentView() {
 function setupFilters() {
   const floors = [...new Set(state.profiles.map((profile) => profile.floor).filter(Boolean))]
     .sort((a, b) => Number(a) - Number(b));
+  if (!state.loading.negocios && !state.loadErrors.negocios && !floors.includes(state.floor)) state.floor = "Todos";
   fillSelect(ui.floor, [{ value: "Todos", label: "Todos los pisos" }, ...floors.map((floor) => ({ value: floor, label: `Piso ${floor}` }))], state.floor);
 
   fillSelect(ui.precio, priceBands.map(({ value, label }) => ({ value, label })), state.promoPrecio);
@@ -374,7 +375,7 @@ function matchesBusiness(profile, ignoreCategory = false) {
 function matchesPromo(promo, ignoreCategory = false, ignoreType = false) {
   if (!ignoreCategory && state.category !== "Todos" && promo.category !== state.category) return false;
   if (!ignoreType && state.promoTipo !== "Todos" && promo.kind !== state.promoTipo) return false;
-  if (state.promoTipo === "Descuento" && !priceBands.find((band) => band.value === state.promoPrecio).test(promo.discounted)) return false;
+  if (!ignoreType && state.promoTipo === "Descuento" && !priceBands.find((band) => band.value === state.promoPrecio).test(promo.discounted)) return false;
   if (!state.search) return true;
   return normalize([promo.title, promo.description, promo.kind, promo.profile?.name, promo.category].join(" ")).includes(state.search);
 }
@@ -566,7 +567,7 @@ function renderPromos() {
   renderLoadMore(results.length, shown.length);
   const hasCriteria = Boolean(ui.search.value.trim())
     || state.category !== "Todos"
-    || (state.promoTipo === "Descuento" && state.promoPrecio !== "Todos");
+    || state.promoTipo !== "Todos";
   const resultNoun = results.length === 1 ? "promoción" : "promociones";
   const resultFound = results.length === 1 ? "encontrada" : "encontradas";
   ui.count.textContent = `${results.length} ${resultNoun}${hasCriteria ? ` ${resultFound}` : ""}`;
@@ -587,6 +588,7 @@ function renderActiveFilters() {
   if (state.view === "negocios") {
     if (state.floor !== "Todos") add(`Piso ${state.floor}`, "floor");
   } else {
+    if (state.promoTipo !== "Todos") add(`Tipo: ${state.promoTipo}`, "type");
     if (state.promoTipo === "Descuento" && state.promoPrecio !== "Todos") {
       const band = priceBands.find((item) => item.value === state.promoPrecio);
       if (band) add(`Precio: ${band.label}`, "price");
@@ -603,6 +605,15 @@ function renderActiveFilters() {
   ui.filterToggle.setAttribute("aria-label", filterCount ? `Filtrar, ${filterCount} activos` : "Filtrar");
 }
 
+function setPromoType(type) {
+  state.promoTipo = type;
+  if (type !== "Descuento") {
+    state.promoPrecio = "Todos";
+    ui.precio.value = "Todos";
+  }
+  setupSort();
+}
+
 function clearActiveFilters(key) {
   if (key === "all") {
     state.search = "";
@@ -613,9 +624,10 @@ function clearActiveFilters(key) {
       state.floor = "Todos";
       ui.floor.value = "Todos";
     } else {
-      state.promoPrecio = "Todos";
-      ui.precio.value = "Todos";
+      setPromoType("Todos");
     }
+  } else if (key === "type") {
+    setPromoType("Todos");
   } else if (key === "search") {
     state.search = "";
     ui.search.value = "";
@@ -685,14 +697,15 @@ function render({ keepPage = false } = {}) {
 function viewForUrl(params) {
   const explicit = params.get("view");
   if (explicit === "negocios" || explicit === "promos") return explicit;
-  if (params.has("promo") || params.has("oferta")) return "promos";
+  if (params.has("promo") || params.has("oferta") || params.has("tipo")) return "promos";
   // Los enlaces de negocios anteriores no indicaban la sección.
-  return ["negocio", "open", "cat", "q"].some(key => params.has(key)) ? "negocios" : "promos";
+  return ["negocio", "open", "cat", "q", "piso"].some(key => params.has(key)) ? "negocios" : "promos";
 }
 
 function syncUrl({ push = false } = {}) {
   const params = new URLSearchParams();
   params.set("view", state.view);
+  if (state.view === "negocios" && state.floor !== "Todos") params.set("piso", state.floor);
   if (state.category !== "Todos") params.set("cat", state.category);
   if (state.view === "promos" && state.promoTipo !== "Todos") params.set("tipo", promoTypeSlug(state.promoTipo));
   if (state.view === "promos" && state.promoTipo === "Descuento" && state.promoPrecio !== "Todos") params.set("precio", state.promoPrecio);
@@ -902,6 +915,8 @@ function handlePopState() {
   }
   const category = params.get("cat");
   if (category && categoriesForCurrentView().includes(category)) state.category = category;
+  state.floor = viewFromUrl === "negocios" && params.get("piso") || "Todos";
+  setupFilters();
   const type = params.get("tipo");
   state.promoTipo = viewFromUrl === "promos" ? promoTypeFromSlug(type) : "Todos";
   const price = params.get("precio");
@@ -1058,6 +1073,7 @@ function resetFilters() {
     ui.floor.value = "Todos";
   } else {
     state.promoPrecio = "Todos";
+    state.promoTipo = "Todos";
     state.promoSort = "price-asc";
     ui.precio.value = "Todos";
   }
@@ -1102,12 +1118,7 @@ function bindEvents() {
       event.preventDefault();
       const nextType = typeLink.dataset.promoType;
       if (nextType === state.promoTipo) return;
-      state.promoTipo = nextType;
-      if (nextType !== "Descuento") {
-        state.promoPrecio = "Todos";
-        ui.precio.value = "Todos";
-      }
-      setupSort();
+      setPromoType(nextType);
       state.view = "promos";
       document.body.dataset.view = "promos";
       document.querySelectorAll(".section-tab[data-view]").forEach((link) => {
@@ -1271,8 +1282,8 @@ function init() {
     else link.removeAttribute("aria-current");
   });
 
-  if (initialView === "promos") state.floor = "Todos";
-  else {
+  state.floor = initialView === "negocios" && params.get("piso") || "Todos";
+  if (initialView !== "promos") {
     state.promoTipo = "Todos";
     state.promoPrecio = "Todos";
   }
