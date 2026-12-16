@@ -1,7 +1,7 @@
 {
   "name": "Plaza Vitarte",
   "short_name": "Vitarte",
-  "description": "Directorio independiente de negocios y promociones",
+  "description": "Directorio de promociones y negocios de Plaza Vitarte.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

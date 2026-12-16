@@ -53,7 +53,7 @@ async function pageFor(run, { width = 390, configure = async () => {}, errorsExp
   finally { await context.close(); }
 }
 const ready = async page => { await page.locator('#providerGrid article').first().waitFor(); assert.equal(await page.locator('#providerGrid').getAttribute('aria-busy'), 'false'); };
-const go = (page, query = '') => page.goto(base + '/' + query, { waitUntil: 'domcontentloaded' });
+const go = (page, query = '?view=negocios') => page.goto(base + '/' + query, { waitUntil: 'domcontentloaded' });
 const cards = page => page.locator('#providerGrid article');
 
 for (const width of [320, 390, 767, 768, 820, 1366]) {
@@ -178,7 +178,7 @@ test('filtros, búsqueda, fichas e historial', async () => pageFor(async page =>
 
 
 test('HTML anterior en caché sigue arrancando con los archivos nuevos', async () => pageFor(async page => {
-  await go(page, '?legacy'); await ready(page);
+  await go(page, '?legacy&view=negocios'); await ready(page);
   assert.equal(await page.locator('#resultsCount').textContent(), '12 negocios');
 }));
 
@@ -310,4 +310,15 @@ test('Vitarte: imágenes, contacto y capturas locales', async () => pageFor(asyn
   assert.equal(await cards(page).count(), 5);
   assert.deepEqual(await failedImages(), []);
   if (process.env.VITARTE_CAPTURES) await page.screenshot({ path: resolve(process.env.VITARTE_CAPTURES, 'vitarte-promociones.png'), fullPage: true });
+}));
+
+test('inicio en Promociones y acceso explícito a Negocios', async () => pageFor(async page => {
+  await go(page, '');
+  await page.waitForSelector('#providerGrid article, #emptyState:not(.hidden)');
+  assert.equal(await page.locator('.section-tab').first().getAttribute('data-view'), 'promos');
+  assert.equal(await page.locator('.section-tab[aria-current="page"]').getAttribute('data-view'), 'promos');
+  await page.locator('.section-tab[data-view="negocios"]').click(); await ready(page);
+  assert.equal(new URL(page.url()).searchParams.get('view'), 'negocios');
+  await page.reload(); await ready(page);
+  assert.equal(await page.locator('.section-tab[aria-current="page"]').getAttribute('data-view'), 'negocios');
 }));

@@ -216,7 +216,7 @@ function promoDetail(promo, backBusinessId) {
 
 
 const state = {
-  view: "negocios",
+  view: "promos",
   category: "Todos",
   search: "",
   floor: "Todos",
@@ -682,9 +682,17 @@ function render({ keepPage = false } = {}) {
 
 /* ---------- navegación ---------- */
 
+function viewForUrl(params) {
+  const explicit = params.get("view");
+  if (explicit === "negocios" || explicit === "promos") return explicit;
+  if (params.has("promo") || params.has("oferta")) return "promos";
+  // Los enlaces de negocios anteriores no indicaban la sección.
+  return ["negocio", "open", "cat", "q"].some(key => params.has(key)) ? "negocios" : "promos";
+}
+
 function syncUrl({ push = false } = {}) {
   const params = new URLSearchParams();
-  if (state.view !== "negocios") params.set("view", state.view);
+  params.set("view", state.view);
   if (state.category !== "Todos") params.set("cat", state.category);
   if (state.view === "promos" && state.promoTipo !== "Todos") params.set("tipo", promoTypeSlug(state.promoTipo));
   if (state.view === "promos" && state.promoTipo === "Descuento" && state.promoPrecio !== "Todos") params.set("precio", state.promoPrecio);
@@ -879,7 +887,7 @@ function showBusiness(profile, backPromoId = null, { fromHistory = false } = {})
 function handlePopState() {
   pendingDetail = null;
   const params = new URLSearchParams(location.search);
-  const viewFromUrl = params.get("view") === "promos" ? "promos" : "negocios";
+  const viewFromUrl = viewForUrl(params);
   if (viewFromUrl !== state.view) setView(viewFromUrl);
 
   state.category = "Todos";
@@ -1253,7 +1261,7 @@ function init() {
   });
 
   const params = new URLSearchParams(location.search);
-  const initialView = params.get("view") === "promos" ? "promos" : "negocios";
+  const initialView = viewForUrl(params);
   state.view = initialView;
   document.body.dataset.view = initialView;
   document.querySelectorAll(".section-tab[data-view]").forEach((link) => {
